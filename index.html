@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>4D в ряд</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='%23f4604e'/></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main id="lobby">
+    <h1>4D в ряд</h1>
+    <p class="sub">с квантовой суперпозицией и путешествиями во времени · тестовая версия</p>
+    <button id="resume" class="wide" hidden></button>
+
+    <section>
+      <h2>Создать комнату</h2>
+      <label class="row">Первым ходит
+        <select id="who-first">
+          <option value="random">случайно</option>
+          <option value="me">я</option>
+          <option value="friend">соперник</option>
+        </select>
+      </label>
+      <details>
+        <summary>Вариации правил</summary>
+        <div id="rule-form"></div>
+      </details>
+      <button id="create" class="wide">Создать комнату</button>
+    </section>
+
+    <section>
+      <h2>Войти в комнату</h2>
+      <div class="row">
+        <input id="join-code" placeholder="ID комнаты" maxlength="12" autocomplete="off" spellcheck="false">
+        <button id="join">Войти</button>
+      </div>
+    </section>
+
+    <p id="lobby-status"></p>
+    <p><a href="rules.pdf" target="_blank">Как играть (PDF)</a></p>
+  </main>
+
+  <div id="game" hidden>
+    <svg id="field"><g id="world"></g></svg>
+
+    <aside id="panel">
+      <div class="room"><span id="conn" class="conn"></span> Комната <b id="room-code"></b>
+        <button id="btn-copy" class="link">копировать ссылку</button></div>
+      <div id="you"></div>
+      <div id="whose"></div>
+      <div id="score"></div>
+      <div id="pairs"></div>
+      <div id="counter"></div>
+      <div class="menu">
+        <button id="btn-rules" class="link">правила партии</button>
+        <a href="rules.pdf" target="_blank">как играть</a>
+        <button id="btn-save" class="link">сохранить партию</button>
+        <button id="btn-new" class="link">новая партия</button>
+        <button id="btn-leave" class="link">выйти</button>
+      </div>
+    </aside>
+
+    <nav id="side">
+      <button id="btn-submit" class="round" title="Подтвердить ход (Enter)">
+        <svg viewBox="0 0 48 48"><path d="M10 25l10 10 19-21" fill="none" stroke="#111" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="btn-undo" class="round" title="Отменить (Ctrl+Z)">
+        <svg viewBox="0 0 48 48"><path d="M17 8l-6 10 11 4M12 18c5-6 17-7 22 1s2 19-10 21" fill="none" stroke="#111" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="btn-fours" class="round" title="Показывать засчитанные четвёрки">
+        <svg viewBox="0 0 48 48"><path d="M4 24c10-17 30-17 40 0-10 17-30 17-40 0z" fill="none" stroke="#111" stroke-width="4"/><circle cx="24" cy="24" r="7" fill="#111"/></svg>
+      </button>
+    </nav>
+
+    <div id="hint"></div>
+    <nav id="modes">
+      <button id="mode-chip" class="round" title="Фишка (1)">
+        <svg viewBox="0 0 48 48"><path d="M24 6v17M16 17l8 8 8-8" fill="none" stroke="#111" stroke-width="5"/><ellipse cx="24" cy="36" rx="17" ry="7.5" fill="#111"/></svg>
+      </button>
+      <button id="mode-pair" class="round" title="Пара квантовых дисков (2)">
+        <svg viewBox="0 0 48 48"><g fill="#777" stroke="#777" stroke-width="1.6"><circle cx="18" cy="18" r="10"/><circle cx="30" cy="30" r="10"/></g><g fill="none" stroke="#444" stroke-width="1.6" stroke-dasharray="3.5 3"><circle cx="18" cy="18" r="13"/><circle cx="30" cy="30" r="13"/></g></svg>
+      </button>
+      <button id="mode-observe" class="round" title="Наблюдение (3)">
+        <svg viewBox="0 0 48 48"><path d="M5 19c9-14 29-14 38 0-9 12-29 12-38 0z" fill="none" stroke="#555" stroke-width="3"/><circle cx="24" cy="17" r="4.5" fill="#555"/><ellipse cx="24" cy="37" rx="10" ry="6" fill="#777" stroke="#444" stroke-width="1.5" stroke-dasharray="3 2.5"/></svg>
+      </button>
+    </nav>
+
+    <div id="banner" hidden></div>
+    <dialog id="rules-dialog">
+      <h2>Правила этой партии</h2>
+      <dl id="rules-list"></dl>
+      <form method="dialog"><button>Закрыть</button></form>
+    </dialog>
+  </div>
+
+  <script src="vendor/peerjs.min.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
