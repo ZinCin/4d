@@ -5,16 +5,22 @@
 // любой другой символ — квантовый диск (символ = номер конкретного диска).
 // Чей ход на доске, определяет её время: t % 2.
 
-export const W = 7;
-export const H = 6;
+// Два режима поля. Размер и длина ряда задаются правилом board; по ширине доски размер узнаётся однозначно.
+export const BOARDS = Object.freeze({
+  c4: { W: 7, H: 6, K: 4 },        // классика: четыре в ряд
+  c5: { W: 9, H: 7, K: 5 },        // большое поле: пять в ряд
+});
+export const sizeOf = rules => BOARDS[rules?.board] || BOARDS.c4;
+const byWidth = board => (board.length === BOARDS.c5.W ? BOARDS.c5 : BOARDS.c4);
 const CHIPS = 'XO';
 
 export const DEFAULT_RULES = Object.freeze({
+  board: 'c4',           // 'c4' — 7×6, четыре в ряд; 'c5' — 9×7, пять в ряд
   swap: true,            // правило обмена: второй игрок может забрать первый ход
   clones: 'nested',      // 'distinct' | 'nested' | 'merge' — как считать похожие четвёрки
   margin: 2,             // перевес по четвёркам для победы
   check: 'turn',         // 'turn' — после каждого хода, 'observe' — только после наблюдения
-  charges: 3,            // квантовых пар у каждого игрока
+  charges: 99,           // квантовых пар у каждого игрока за партию (99 = без ограничения)
   observe: 'instead',    // 'instead' — вместо всего хода, 'after' — после обязательных ходов
   observeDelay: true,    // пару нельзя наблюдать на своём следующем ходу
   branchLimit: 2,        // на сколько веток можно опережать соперника (99 = без лимита)
@@ -24,13 +30,15 @@ export const DEFAULT_RULES = Object.freeze({
 
 export class IllegalMove extends Error {}
 
-const emptyBoard = () => Array(W).fill('');
+const emptyBoard = rules => Array(sizeOf(rules).W).fill('');
 
 // ---------- четвёрки ----------
 const DIRS = [[1, 0], [0, 1], [1, 1], [1, -1]];
 
-// Отрезки из 4 и более одинаковых фишек на одной доске (пять в ряд — один отрезок).
+// Отрезки из K и более одинаковых фишек на одной доске (более длинный ряд — тоже один отрезок).
+// Дальше «четвёрка» в коде означает такой засчитываемый ряд (в режиме 9×7 это пятёрка).
 export function boardRuns(board) {
+  const { W, H, K } = byWidth(board);
   const at = (c, r) => (c >= 0 && c < W && r >= 0 && r < H ? board[c][r] : undefined);
   const out = [];
   for (let d = 0; d < 4; d++) {
@@ -44,7 +52,7 @@ export function boardRuns(board) {
         for (let k = 0; at(c + k * dc, r + k * dr) === ch; k++) {
           cells.push((c + k * dc) * H + (r + k * dr));
         }
-        if (cells.length >= 4) out.push({ player: CHIPS.indexOf(ch), dir: d, cells });
+        if (cells.length >= K) out.push({ player: CHIPS.indexOf(ch), dir: d, cells });
       }
     }
   }
@@ -71,7 +79,7 @@ export function countedFours(state) {
       const common = v.cells.filter(x => u.cells.includes(x)).length;
       const same = mode === 'nested'
         ? common === u.cells.length || common === v.cells.length
-        : common >= 3;
+        : common >= sizeOf(state.rules).K - 1;
       if (!same) continue;
       for (const x of v.cells) if (!u.cells.includes(x)) u.cells.push(x);
       u.places.push(...v.places);
@@ -92,7 +100,7 @@ export function score(state) {
 export const lineEnd = line => line.start + line.boards.length - 1;
 export const latest = line => line.boards[line.boards.length - 1];
 export const boardAt = (line, t) => line.boards[t - line.start];
-export const boardFull = board => board.every(col => col.length >= H);
+export const boardFull = board => board.every(col => col.length >= byWidth(board).H);
 
 export function isActive(state, line) {
   return line.owner === null || line.num <= state.created[1 - line.owner] + state.rules.branchLimit;
@@ -106,7 +114,7 @@ export function presentTime(state) {
 export function createState(rules = {}) {
   return {
     rules: { ...DEFAULT_RULES, ...rules },
-    lines: [{ start: 0, boards: [emptyBoard()], owner: null, num: 0, from: null }],
+    lines: [{ start: 0, boards: [emptyBoard(rules)], owner: null, num: 0, from: null }],
     player: 0,                  // чей ход: 0 (красные) или 1 (синие)
     turns: 0,                   // сделано полуходов
     pairs: [null, null],        // активная пара: { ids:[a,b], placedAt, at:[{line,t,col,row}] }
@@ -129,7 +137,7 @@ export function cloneState(s) {
 }
 
 function drop(board, col, ch) {
-  if (col < 0 || col >= W || board[col].length >= H) return null;
+  if (col < 0 || col >= board.length || board[col].length >= byWidth(board).H) return null;
   const b = board.slice();
   b[col] += ch;
   return b;
@@ -150,8 +158,10 @@ export class Turn {
     const present = presentTime(base);
     this.startMandatory = [];
     this.startOptional = [];
+    this.startFull = [];
     base.lines.forEach((l, i) => {
-      if (lineEnd(l) % 2 !== base.player || boardFull(latest(l))) return;
+      if (lineEnd(l) % 2 !== base.player) return;
+      if (boardFull(latest(l))) { this.startFull.push(i); return; }
       if (lineEnd(l) === present && isActive(base, l)) this.startMandatory.push(i);
       else this.startOptional.push(i);
     });
@@ -300,7 +310,7 @@ export class Turn {
     // заполненные доски, стоящие в настоящем, пропускаются сами
     this.startEnds.forEach((end, i) => {
       const l = s.lines[i];
-      if (lineEnd(l) === end && end % 2 === s.player && boardFull(latest(l))) l.boards.push(latest(l));
+      if (lineEnd(l) === end && end % 2 === s.player && (boardFull(latest(l)) || this.startFull.includes(i))) l.boards.push(latest(l));
     });
     finishTurn(s, this.observed);
     return s;

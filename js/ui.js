@@ -1,7 +1,7 @@
 // Экран партии: доски, кнопки хода, перемещение по полю.
 import { Turn, score, lineEnd, latest, boardAt } from './engine.js';
 import { renderWorld, boardXY, BOARD_W, BOARD_H, CELL_W, COLORS, NAMES } from './render.js';
-import { describeRules } from './rulesText.js';
+import { describeRules, words } from './rulesText.js';
 
 const $ = id => document.getElementById(id);
 const dot = p => `<span class="dot" style="background:${COLORS[p]}"></span>`;
@@ -23,10 +23,53 @@ function freshPieces(prev, state) {
   return fresh;
 }
 
+// Что изменило наблюдение: сравниваем доски до и после.
+function observation(prev, next, keep) {
+  const who = prev.player, pair = prev.pairs[who];
+  if (!pair) return null;
+  const win = pair.ids[keep], lose = pair.ids[1 - keep];
+  const marks = [];
+  next.lines.forEach((l, i) => {
+    const old = prev.lines[i];
+    if (!old) return;
+    for (let t = l.start; t <= lineEnd(l); t++) {
+      // новые доски — копии последней старой
+      boardAt(old, Math.min(t, lineEnd(old))).forEach((col, c) => {
+        const k = col.indexOf(win), x = col.indexOf(lose);
+        if (k >= 0) marks.push({ line: i, t, c, r: k - (x >= 0 && x < k ? 1 : 0), kind: 'kept' });
+        if (x >= 0) marks.push({ line: i, t, c, r: x, kind: 'lost' });
+      });
+    }
+  });
+  // стрелка от исчезнувшего диска к оставшемуся — там, где их ставили
+  const find = (k, id, kind) => {
+    const a = pair.at[k];
+    return marks.find(m => m.line === a.line && m.t === a.t && m.kind === kind);
+  };
+  const from = find(1 - keep, lose, 'lost'), to = find(keep, win, 'kept');
+  return { marks, arrows: from && to ? [{ from, to }] : [], color: COLORS[who], who, keep };
+}
+
+function describe(prev, entry) {
+  if (!entry) return '';
+  if (entry.swap) return 'Прошлый ход: обмен цветами';
+  const p = prev.player, parts = [];
+  const chips = entry.actions.filter(a => a.type === 'chip').length;
+  for (const a of entry.actions) {
+    if (a.type === 'pair') {
+      const past = a.targets.filter(t => t.t < lineEnd(prev.lines[t.line])).length;
+      parts.push('пара дисков' + (past ? ` (в прошлое: ${past})` : ''));
+    }
+    if (a.type === 'observe') parts.push('наблюдение');
+  }
+  if (chips) parts.push(chips === 1 ? 'фишка' : `фишки ×${chips}`);
+  return `Прошлый ход (${NAMES[p]}): ${parts.join(', ') || 'пропуск'}`;
+}
+
 export function createGameView({ onSubmit, onSwap, onSave, onNewGame, onLeave }) {
   const svg = $('field'), world = $('world');
   let model = null, turn = null, mode = 'chip', first = null, showFours = true;
-  let pan = { x: 40, y: 200, k: 1 }, drag = null, needCenter = true;
+  let pan = { x: 40, y: 200, k: 1 }, drag = null, needCenter = true, peek = false;
 
   // ---------- перемещение по полю ----------
   const applyPan = () => world.setAttribute('transform', `translate(${pan.x} ${pan.y}) scale(${pan.k})`);
@@ -81,7 +124,7 @@ export function createGameView({ onSubmit, onSwap, onSave, onNewGame, onLeave })
 
   // ---------- действия ----------
   function click(target) {
-    if (!turn) return;
+    if (!turn || peek) return;
     const pick = target.closest('.pick');
     if (pick && mode === 'observe') return act({ type: 'observe', keep: Number(pick.dataset.keep) });
     const hit = target.closest('.hit');
@@ -95,6 +138,7 @@ export function createGameView({ onSubmit, onSwap, onSave, onNewGame, onLeave })
   }
 
   function act(action) {
+    peek = false;
     try {
       turn.apply(action);
       mode = 'chip';
@@ -118,6 +162,7 @@ export function createGameView({ onSubmit, onSwap, onSave, onNewGame, onLeave })
   }
 
   function submit() {
+    if (peek) return;
     if (!turn || first || !turn.canSubmit() || !model.connected) return;
     onSubmit(turn.actions.slice(), turn.submit());
   }
@@ -150,6 +195,7 @@ export function createGameView({ onSubmit, onSwap, onSave, onNewGame, onLeave })
   $('btn-save').onclick = () => onSave();
   $('btn-new').onclick = () => { if (model.state.winner !== null || confirm('Начать новую партию? Текущая не сохранится сама.')) onNewGame(); };
   $('btn-leave').onclick = () => onLeave();
+  $('btn-peek').onclick = () => { peek = !peek; render(); };
   $('btn-copy').onclick = () => {
     const link = location.href.split('#')[0] + '#' + model.code;
     navigator.clipboard.writeText(link).then(() => flash('Ссылка скопирована'), () => flash(link)).finally(render);
@@ -210,7 +256,25 @@ export function createGameView({ onSubmit, onSwap, onSave, onNewGame, onLeave })
       }
     }
     const fresh = freshPieces(turn && turn.actions.length ? model.state : model.previous, view);
-    renderInfo = renderWorld(view, {
+    // наблюдение: в своём ещё не отправленном ходе или в прошлом ходе
+    let obs = null, obsBase = null;
+    const mine = turn?.actions.find(a => a.type === 'observe');
+    if (mine) { obsBase = model.state; obs = observation(obsBase, view, mine.keep); }
+    else if (!turn?.actions.length && model.previous) {
+      const last = model.lastEntry?.actions?.find(a => a.type === 'observe');
+      if (last) { obsBase = model.previous; obs = observation(obsBase, view, last.keep); }
+    }
+    if (!obs) peek = false;
+    $('observe-note').hidden = !obs;
+    if (obs) {
+      const by = obs.who === model.myColor ? 'Вы наблюдали' : `Наблюдают ${NAMES[obs.who]}`;
+      $('observe-text').textContent = peek ? 'Так поле выглядело до наблюдения.'
+        : `${by}: диск ${obs.keep + 1} стал фишкой, диск ${2 - obs.keep} исчез со всех досок.`;
+      $('btn-peek').textContent = peek ? 'Вернуться' : 'Показать как было';
+    }
+    $('last-move').textContent = describe(model.previous || model.state, model.lastEntry);
+    renderInfo = renderWorld(peek ? obsBase : view, peek ? { fours: showFours } : {
+      obs,
       marks, hits, fresh, ghost: first, fours: showFours,
       observe: turn && mode === 'observe' ? model.myColor : null,
     });
@@ -225,8 +289,8 @@ export function createGameView({ onSubmit, onSwap, onSave, onNewGame, onLeave })
     $('you').innerHTML = `Вы: ${dot(model.myColor)} ${NAMES[model.myColor]}`;
     $('whose').textContent = state.winner !== null ? 'Партия окончена' : state.player === model.myColor ? 'Ваш ход' : 'Ход соперника';
     $('whose').className = !model.state.winner && state.player === model.myColor ? 'mine' : '';
-    $('score').innerHTML = `Четвёрки: ${dot(0)} <b>${r}</b> : <b>${b}</b> ${dot(1)} <small>нужен перевес ${state.rules.margin}</small>`;
-    const pips = p => state.rules.charges > 6 ? '●∞' : '●'.repeat(view.charges[p]) + '○'.repeat(state.rules.charges - view.charges[p]);
+    $('score').innerHTML = `${words('Четвёрки', state.rules)}: ${dot(0)} <b>${r}</b> : <b>${b}</b> ${dot(1)} <small>нужен перевес ${state.rules.margin}</small>`;
+    const pips = p => state.rules.charges > 6 ? (view.pairs[p] ? '● на поле' : '∞') : '●'.repeat(view.charges[p]) + '○'.repeat(state.rules.charges - view.charges[p]);
     $('pairs').innerHTML = `Пары: <span style="color:${COLORS[0]}">${pips(0)}</span> <span style="color:${COLORS[1]}">${pips(1)}</span>`;
     $('counter').textContent = `Полуход ${state.turns + (state.winner === null ? 1 : 0)} из ${state.rules.maxTurns}`;
     $('btn-new').hidden = model.role !== 'host';
@@ -241,6 +305,7 @@ export function createGameView({ onSubmit, onSwap, onSave, onNewGame, onLeave })
     $('btn-submit').disabled = !canAct || !!first || !turn.canSubmit() || !model.connected;
     $('btn-submit').classList.toggle('ready', !$('btn-submit').disabled && turn.actions.length > 0);
     $('btn-undo').disabled = !canAct || (!first && mode === 'chip' && !turn.actions.length);
+    if (peek) for (const id of ['mode-chip', 'mode-pair', 'mode-observe', 'btn-submit']) $(id).disabled = true;
     $('btn-fours').classList.toggle('selected', showFours);
     $('hint').textContent = hint(state, view);
     banner(state);
@@ -262,7 +327,7 @@ export function createGameView({ onSubmit, onSwap, onSave, onNewGame, onLeave })
       const why = { fours: 'по перевесу в четвёрках', limit: 'по лимиту ходов', full: 'все доски заполнены' }[state.reason];
       const [r, b] = score(state);
       const title = state.winner === 'draw' ? 'Ничья' : state.winner === model.myColor ? 'Вы победили!' : 'Победил соперник';
-      html = `<h2>${title}</h2><p>${state.winner === 'draw' ? '' : NAMES[state.winner] + ', '}${why}. Счёт ${r} : ${b}.</p>` +
+      html = `<h2>${title}</h2><p>${state.winner === 'draw' ? '' : NAMES[state.winner] + ', '}${words(why, state.rules)}. Счёт ${r} : ${b}.</p>` +
         `<button data-what="save">Сохранить партию</button>` +
         (model.role === 'host' ? '<button data-what="new">Новая партия</button>' : '') +
         '<button data-what="close">Посмотреть поле</button>';
@@ -277,10 +342,12 @@ export function createGameView({ onSubmit, onSwap, onSave, onNewGame, onLeave })
 
   return {
     update(next) {
+      $('btn-fours').title = words('Показывать засчитанные четвёрки', next.state.rules);
       const newState = !model || model.state !== next.state || model.myColor !== next.myColor;
       const newGame = !model || next.state.turns === 0 && model.state !== next.state;
       model = next;
       if (newState) {
+        peek = false;
         mode = 'chip';
         first = null;
         bannerHidden = false;

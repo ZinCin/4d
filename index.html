@@ -21,6 +21,7 @@
           <option value="friend">соперник</option>
         </select>
       </label>
+      <div id="mode-form"></div>
       <details>
         <summary>Вариации правил</summary>
         <div id="rule-form"></div>
@@ -51,6 +52,7 @@
       <div id="score"></div>
       <div id="pairs"></div>
       <div id="counter"></div>
+      <div id="last-move"></div>
       <div class="menu">
         <button id="btn-rules" class="link">правила партии</button>
         <a href="rules.pdf" target="_blank">как играть</a>
@@ -73,6 +75,7 @@
     </nav>
 
     <div id="hint"></div>
+    <div id="observe-note" hidden><span id="observe-text"></span> <button id="btn-peek">Показать как было</button></div>
     <nav id="modes">
       <button id="mode-chip" class="round" title="Фишка (1)">
         <svg viewBox="0 0 48 48"><path d="M24 6v17M16 17l8 8 8-8" fill="none" stroke="#111" stroke-width="5"/><ellipse cx="24" cy="36" rx="17" ry="7.5" fill="#111"/></svg>

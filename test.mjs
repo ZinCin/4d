@@ -6,6 +6,15 @@ const chip = (col, line = 0) => ({ type: 'chip', line, col });
 const pair = (a, b) => ({ type: 'pair', targets: [a, b].map(([line, t, col]) => ({ line, t, col })) });
 const turn = (...actions) => ({ actions });
 const tests = {
+  'режим 9×7: четыре в ряд ещё не очко, пять — очко'() {
+    const r = { board: 'c5', margin: 1 };
+    const four = replay(r, [0, 1, 0, 1, 0, 1, 0].map(c => turn(chip(c))));
+    assert.deepEqual(score(four), [0, 0]);
+    assert.equal(four.lines[0].boards.at(-1).length, 9);
+    const five = replay(r, [8, 1, 8, 1, 8, 1, 8, 2, 8].map(c => turn(chip(c))));
+    assert.deepEqual(score(five), [1, 0]);
+    assert.equal(five.winner, 0);
+  },
   'обычная четвёрка и перевес 1'() {
     const s = replay({ margin: 1 }, [0, 1, 0, 1, 0, 1, 0].map((c, i) => turn(chip(c, 0))));
     assert.equal(s.winner, 0);

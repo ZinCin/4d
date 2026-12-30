@@ -1,10 +1,20 @@
 // Отрисовка мультивселенной в SVG. Ничего не знает о сети и кнопках.
-import { W, H, lineEnd, boardAt, isActive, presentTime, countedFours } from './engine.js';
+import { sizeOf, lineEnd, boardAt, isActive, presentTime, countedFours } from './engine.js';
 
-export const CELL_W = 152, CELL_H = 132;      // клетка сетки (время × линия)
 const PITCH = 17.5, PAD = 3.5;
-export const BOARD_W = W * PITCH + PAD * 2, BOARD_H = H * PITCH + PAD * 2;
-const MX = (CELL_W - BOARD_W) / 2, MY = (CELL_H - BOARD_H) / 2;
+// Размеры зависят от режима поля и выставляются перед каждой отрисовкой.
+let W, H, MX, MY;
+export let BOARD_W, BOARD_H, CELL_W, CELL_H;  // клетка сетки (время × линия)
+function setSize(rules) {
+  ({ W, H } = sizeOf(rules));
+  BOARD_W = W * PITCH + PAD * 2;
+  BOARD_H = H * PITCH + PAD * 2;
+  CELL_W = BOARD_W + 22.5;
+  CELL_H = BOARD_H + 20;
+  MX = (CELL_W - BOARD_W) / 2;
+  MY = (CELL_H - BOARD_H) / 2;
+}
+setSize();
 
 export const COLORS = ['#f4604e', '#3ea0ef'];
 export const NAMES = ['красные', 'синие'];
@@ -47,11 +57,13 @@ function piece(cx, cy, ch, discs, extra = '') {
  *   observe: номер игрока, чьи диски можно щёлкнуть (или null)
  *   ghost:   {line, t, col} — уже выбранный первый диск пары
  *   fresh:   Set "line:t:c:r" — что появилось за последний ход (белое колечко)
+ *   obs:     следы наблюдения {marks, arrows, color}
  *   fours:   показывать засчитанные четвёрки
  *   present: показывать линию настоящего
  * }
  */
 export function renderWorld(state, view = {}) {
+  setSize(state.rules);
   const rows = lineRows(state);
   const discs = discMap(state);
   const marks = view.marks || new Map(), hits = view.hits || new Map();
@@ -150,6 +162,39 @@ export function renderWorld(state, view = {}) {
       out.push(`<text x="${x}" y="${y + BOARD_H + 11}" font-size="11" fill="#77748c">неактивная линия</text>`);
     }
   });
+
+  // следы наблюдения: кто стал фишкой, откуда диск исчез
+  if (view.obs) {
+    const { marks: list, arrows, color } = view.obs;
+    const boards = new Set();
+    for (const m of list) {
+      const [bx, by] = boardXY(rows, m.line, m.t);
+      const [cx, cy] = holeXY(bx, by, m.c, m.r);
+      boards.add(m.line + ':' + m.t);
+      if (m.kind === 'kept') {
+        out.push(`<circle class="pulse" cx="${cx}" cy="${cy}" r="10.5" fill="none" stroke="#ffd23f" stroke-width="3" pointer-events="none"/>`);
+      } else {
+        out.push(`<g pointer-events="none"><circle cx="${cx}" cy="${cy}" r="8.6" fill="none" stroke="#c9c4e4" stroke-width="1.6" stroke-dasharray="3 2.4"/>` +
+          `<path d="M${cx - 5} ${cy - 5}L${cx + 5} ${cy + 5}M${cx + 5} ${cy - 5}L${cx - 5} ${cy + 5}" stroke="#111" stroke-width="4.5" stroke-linecap="round"/>` +
+          `<path d="M${cx - 5} ${cy - 5}L${cx + 5} ${cy + 5}M${cx + 5} ${cy - 5}L${cx - 5} ${cy + 5}" stroke="#fff" stroke-width="2" stroke-linecap="round"/></g>`);
+      }
+    }
+    for (const key of boards) {
+      const [line, t] = key.split(':').map(Number);
+      const [bx, by] = boardXY(rows, line, t);
+      const x = bx + BOARD_W - 2, y = by + 2;
+      out.push(`<g pointer-events="none"><circle cx="${x}" cy="${y}" r="10" fill="#fff" stroke="${color}" stroke-width="2"/>` +
+        `<path d="M${x - 7} ${y}q7 -8 14 0q-7 8 -14 0z" fill="none" stroke="#312a78" stroke-width="1.5"/><circle cx="${x}" cy="${y}" r="2.2" fill="#312a78"/></g>`);
+    }
+    for (const a of arrows) {
+      const [ax, ay] = holeXY(...boardXY(rows, a.from.line, a.from.t), a.from.c, a.from.r);
+      const [bx, by] = holeXY(...boardXY(rows, a.to.line, a.to.t), a.to.c, a.to.r);
+      const mx = (ax + bx) / 2, my = Math.min(ay, by) - 46;
+      const angle = Math.atan2(by - my, bx - mx) * 180 / Math.PI;
+      out.push(`<g pointer-events="none"><path d="M${ax} ${ay}Q${mx} ${my} ${bx} ${by}" fill="none" stroke="${color}" stroke-width="3.5" stroke-dasharray="7 4"/>` +
+        `<path d="M0 0L-12 -6L-12 6Z" transform="translate(${bx} ${by}) rotate(${angle})" fill="${color}" stroke="#fff" stroke-width="1"/></g>`);
+    }
+  }
 
   // связь двух дисков пары
   state.pairs.forEach((pair, p) => {

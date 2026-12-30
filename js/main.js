@@ -4,7 +4,7 @@ import { RULE_OPTIONS } from './rulesText.js';
 import { hostRoom, joinRoom, newRoomCode, normalizeCode } from './net.js';
 import { createGameView } from './ui.js';
 
-const VERSION = 1;
+const VERSION = 3;
 const $ = id => document.getElementById(id);
 const store = {
   get(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } },
@@ -33,6 +33,7 @@ function refresh() {
   view.update({
     state,
     previous: s.states.length > 1 ? s.states.at(-2) : null,
+    lastEntry: s.history.at(-1) || null,
     rules: state.rules,
     myColor: myColor(),
     role: s.role,
@@ -184,15 +185,16 @@ function save() {
 
 // ---------- лобби ----------
 function buildRuleForm() {
-  $('rule-form').innerHTML = RULE_OPTIONS.map(o =>
-    `<label>${o.title}<select data-key="${o.key}">` +
-    o.options.map(([v, label], i) => `<option value="${i}">${label}${i === 0 ? ' (по умолчанию)' : ''}</option>`).join('') +
-    `</select></label><p>${o.help}</p>`).join('');
+  const field = o => `<label>${o.title}<select data-key="${o.key}">` +
+    o.options.map(([, label], i) => `<option value="${i}">${label}${i === 0 ? ' (по умолчанию)' : ''}</option>`).join('') +
+    `</select></label><p>${o.help}</p>`;
+  $('mode-form').innerHTML = RULE_OPTIONS.filter(o => o.main).map(field).join('');
+  $('rule-form').innerHTML = RULE_OPTIONS.filter(o => !o.main).map(field).join('');
 }
 
 function readRules() {
   const rules = { ...DEFAULT_RULES };
-  for (const select of $('rule-form').querySelectorAll('select')) {
+  for (const select of document.querySelectorAll('#mode-form select, #rule-form select')) {
     const option = RULE_OPTIONS.find(o => o.key === select.dataset.key);
     rules[option.key] = option.options[Number(select.value)][0];
   }

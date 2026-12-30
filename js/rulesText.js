@@ -1,6 +1,11 @@
 // Описания вариаций правил. Используются в лобби и в PDF. Первый вариант в списке — по умолчанию.
 export const RULE_OPTIONS = [
   {
+    key: 'board', title: 'Поле', main: true,
+    options: [['c4', '7×6, четыре в ряд'], ['c5', '9×7, пять в ряд']],
+    help: 'В режиме 9×7 нужны пятёрки вместо четвёрок. По тестам ботов он заметно ровнее для первого и второго игрока, но партии примерно в полтора раза длиннее.',
+  },
+  {
     key: 'swap', title: 'Правило обмена',
     options: [[true, 'включено'], [false, 'выключено']],
     help: 'После самого первого хода второй игрок может забрать этот ход себе: игроки меняются цветами. Гасит преимущество первого хода.',
@@ -32,7 +37,7 @@ export const RULE_OPTIONS = [
   },
   {
     key: 'charges', title: 'Квантовых пар у игрока',
-    options: [[3, '3'], [1, '1'], [2, '2'], [4, '4'], [6, '6'], [99, 'без ограничения']],
+    options: [[99, 'без ограничения'], [3, '3'], [1, '1'], [2, '2'], [4, '4'], [6, '6']],
     help: 'Сколько раз за партию можно поставить пару дисков. Одновременно у игрока не больше одной пары.',
   },
   {
@@ -47,11 +52,19 @@ export const RULE_OPTIONS = [
   },
 ];
 
+// В режиме «пять в ряд» все «четвёрки» в текстах становятся пятёрками.
+export function words(text, rules) {
+  if (rules.board !== 'c5') return text;
+  return text.replace(/четвёр/g, 'пятёр').replace(/Четвёр/g, 'Пятёр')
+    .replace('до пяти', 'до шести').replace('с тремя общими', 'с четырьмя общими');
+}
+
 export function describeRules(rules) {
   return RULE_OPTIONS.map(o => ({
-    title: o.title,
-    value: (o.options.find(([v]) => v === rules[o.key]) || [null, String(rules[o.key])])[1],
+    title: words(o.title, rules),
+    value: o.key === 'board' ? (o.options.find(([v]) => v === rules.board) || o.options[0])[1]
+      : words((o.options.find(([v]) => v === rules[o.key]) || [null, String(rules[o.key])])[1], rules),
     changed: rules[o.key] !== o.options[0][0],
-    help: o.help,
+    help: o.key === 'board' ? o.help : words(o.help, rules),
   }));
 }
