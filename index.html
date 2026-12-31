@@ -53,11 +53,17 @@
       <div id="pairs"></div>
       <div id="counter"></div>
       <div id="last-move"></div>
+      <ul id="legend">
+        <li><i class="must"></i>обязательная доска</li>
+        <li><i class="may"></i>можно сходить</li>
+        <li><i class="past"></i>прошлое: только диск пары</li>
+      </ul>
       <div class="menu">
         <button id="btn-rules" class="link">правила партии</button>
         <a href="rules.pdf" target="_blank">как играть</a>
         <button id="btn-save" class="link">сохранить партию</button>
         <button id="btn-new" class="link">новая партия</button>
+        <button id="btn-sound" class="link">звук: вкл</button>
         <button id="btn-leave" class="link">выйти</button>
       </div>
     </aside>
@@ -74,8 +80,12 @@
       </button>
     </nav>
 
-    <div id="hint"></div>
-    <div id="observe-note" hidden><span id="observe-text"></span> <button id="btn-peek">Показать как было</button></div>
+    <div id="toast" role="status" title="Закрыть" hidden></div>
+    <div id="bottom">
+      <div id="observe-note" hidden><span id="observe-text"></span> <button id="btn-peek">Показать как было</button></div>
+      <button id="btn-ready" title="Подтвердить ход (Enter)" hidden>Готово ✓</button>
+      <div id="hint"></div>
+    </div>
     <nav id="modes">
       <button id="mode-chip" class="round" title="Фишка (1)">
         <svg viewBox="0 0 48 48"><path d="M24 6v17M16 17l8 8 8-8" fill="none" stroke="#111" stroke-width="5"/><ellipse cx="24" cy="36" rx="17" ry="7.5" fill="#111"/></svg>

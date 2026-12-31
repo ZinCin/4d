@@ -3,8 +3,9 @@ import { createState, applyEntry, canSwap, isSwapped, replay, stateHash, DEFAULT
 import { RULE_OPTIONS } from './rulesText.js';
 import { hostRoom, joinRoom, newRoomCode, normalizeCode } from './net.js';
 import { createGameView } from './ui.js';
+import { stopBlink } from './alert.js';
 
-const VERSION = 3;
+const VERSION = 4;
 const $ = id => document.getElementById(id);
 const store = {
   get(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } },
@@ -34,6 +35,7 @@ function refresh() {
     state,
     previous: s.states.length > 1 ? s.states.at(-2) : null,
     lastEntry: s.history.at(-1) || null,
+    moves: s.history.length,
     rules: state.rules,
     myColor: myColor(),
     role: s.role,
@@ -91,7 +93,6 @@ function onMessage(msg) {
       turnStarted = Date.now();
       persist();
       refresh();
-      notify();
     } catch (err) {
       console.error(err);
       resync();
@@ -106,11 +107,6 @@ function resync() {
   if (s.role === 'host') link.send(syncMessage());
   else link.send({ type: 'resync' });
 }
-
-function notify() {
-  if (document.hidden) document.title = '● Ваш ход — 4D в ряд';
-}
-document.addEventListener('visibilitychange', () => { if (!document.hidden) document.title = '4D в ряд'; });
 
 function onStatus(status, connected) {
   if (!s) return;
@@ -162,6 +158,7 @@ function leave() {
   link = null;
   s = null;
   view.reset();
+  stopBlink();
   history.replaceState(null, '', location.pathname + location.search);
   $('game').hidden = true;
   $('lobby').hidden = false;

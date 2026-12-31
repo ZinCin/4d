@@ -52,7 +52,8 @@ function piece(cx, cy, ch, discs, extra = '') {
 
 /**
  * view = {
- *   marks:   Map "line:t" -> 'must' | 'may' | 'target'   — рамки досок
+ *   marks:   Map "line:t" -> 'must' | 'may' | 'past' | 'target' — рамки досок
+ *   changed: Set "line:t" — доски, изменённые соперником
  *   hits:    Map "line:t" -> цвет призрачной фишки         — столбцы, по которым можно щёлкнуть
  *   observe: номер игрока, чьи диски можно щёлкнуть (или null)
  *   ghost:   {line, t, col} — уже выбранный первый диск пары
@@ -122,7 +123,9 @@ export function renderWorld(state, view = {}) {
       const past = t < lineEnd(l);
       out.push(`<g class="board${past ? ' past' : ''}" opacity="${active ? 1 : 0.5}">`);
       if (mark === 'must') out.push(`<rect x="${x - 6}" y="${y - 6}" width="${BOARD_W + 12}" height="${BOARD_H + 12}" rx="11" fill="none" stroke="#f2b21d" stroke-width="4"/>`);
-      if (mark === 'may') out.push(`<rect x="${x - 5}" y="${y - 5}" width="${BOARD_W + 10}" height="${BOARD_H + 10}" rx="10" fill="none" stroke="#9a93c9" stroke-width="2.5" stroke-dasharray="8 5"/>`);
+      if (view.changed?.has(key)) out.push(`<rect class="pulse-fill" x="${x - 10}" y="${y - 10}" width="${BOARD_W + 20}" height="${BOARD_H + 20}" rx="14" fill="#38c6e0" fill-opacity="0.6"/>`);
+      if (mark === 'past') out.push(`<rect x="${x - 4}" y="${y - 4}" width="${BOARD_W + 8}" height="${BOARD_H + 8}" rx="9" fill="none" stroke="#7a5cc4" stroke-width="3" stroke-linecap="round" stroke-dasharray="0.1 7"/>`);
+      if (mark === 'may') out.push(`<rect x="${x - 5}" y="${y - 5}" width="${BOARD_W + 10}" height="${BOARD_H + 10}" rx="10" fill="none" stroke="#9a93c9" stroke-width="3" stroke-dasharray="9 6"/>`);
       if (mark === 'target') out.push(`<rect x="${x - 4}" y="${y - 4}" width="${BOARD_W + 8}" height="${BOARD_H + 8}" rx="9" fill="none" stroke="#2fb380" stroke-width="3"/>`);
       out.push(`<rect x="${x}" y="${y}" width="${BOARD_W}" height="${BOARD_H}" rx="6" fill="${BOARD_COLOR}"/>`);
       const ghost = view.ghost && view.ghost.line === i && view.ghost.t === t ? view.ghost : null;

@@ -16,6 +16,7 @@ const CHIPS = 'XO';
 
 export const DEFAULT_RULES = Object.freeze({
   board: 'c4',           // 'c4' — 7×6, четыре в ряд; 'c5' — 9×7, пять в ряд
+  pdepth: 0,             // прыжок диска в прошлое: 0 — без ограничения, иначе не дальше стольких досок назад
   swap: true,            // правило обмена: второй игрок может забрать первый ход
   clones: 'nested',      // 'distinct' | 'nested' | 'merge' — как считать похожие четвёрки
   margin: 2,             // перевес по четвёркам для победы
@@ -213,6 +214,7 @@ export class Turn {
       const l = s.lines[i];
       for (let t = l.start; t <= end; t++) {
         if (t % 2 !== s.player) continue;
+        if (s.rules.pdepth && end - t > s.rules.pdepth) continue;
         if (t === end && lineEnd(l) !== end) continue;   // на этой доске уже сходили
         if (!boardFull(boardAt(l, t))) out.push({ line: i, t });
       }

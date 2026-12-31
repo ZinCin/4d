@@ -6,6 +6,13 @@ const chip = (col, line = 0) => ({ type: 'chip', line, col });
 const pair = (a, b) => ({ type: 'pair', targets: [a, b].map(([line, t, col]) => ({ line, t, col })) });
 const turn = (...actions) => ({ actions });
 const tests = {
+  'ограничение прыжка в прошлое'() {
+    const moves = [0, 1, 2, 3, 4, 5].map(c => turn(chip(c)));
+    const all = new Turn(replay({}, moves)).discTargets().map(x => x.t);
+    const two = new Turn(replay({ pdepth: 2 }, moves)).discTargets().map(x => x.t);
+    assert.deepEqual(all, [0, 2, 4, 6]);
+    assert.deepEqual(two, [4, 6]);
+  },
   'режим 9×7: четыре в ряд ещё не очко, пять — очко'() {
     const r = { board: 'c5', margin: 1 };
     const four = replay(r, [0, 1, 0, 1, 0, 1, 0].map(c => turn(chip(c))));

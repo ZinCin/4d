@@ -2,6 +2,7 @@
 import { Turn, score, lineEnd, latest, boardAt } from './engine.js';
 import { renderWorld, boardXY, BOARD_W, BOARD_H, CELL_W, COLORS, NAMES } from './render.js';
 import { describeRules, words } from './rulesText.js';
+import { beep, blink, stopBlink, isMuted, toggleMute } from './alert.js';
 
 const $ = id => document.getElementById(id);
 const dot = p => `<span class="dot" style="background:${COLORS[p]}"></span>`;
@@ -139,6 +140,7 @@ export function createGameView({ onSubmit, onSwap, onSave, onNewGame, onLeave })
 
   function act(action) {
     peek = false;
+    toast = '';
     try {
       turn.apply(action);
       mode = 'chip';
@@ -185,6 +187,9 @@ export function createGameView({ onSubmit, onSwap, onSave, onNewGame, onLeave })
   $('mode-pair').onclick = () => setMode('pair');
   $('mode-observe').onclick = () => setMode('observe');
   $('btn-submit').onclick = submit;
+  $('btn-ready').onclick = submit;
+  $('toast').onclick = () => { toast = ''; render(); };
+  $('btn-sound').onclick = () => { toggleMute(); render(); };
   $('btn-undo').onclick = undo;
   $('btn-fours').onclick = () => { showFours = !showFours; render(); };
   $('btn-rules').onclick = () => {
@@ -218,7 +223,17 @@ export function createGameView({ onSubmit, onSwap, onSave, onNewGame, onLeave })
   });
 
   // ---------- отрисовка ----------
-  let renderInfo = null, bannerHidden = false;
+  let renderInfo = null, bannerHidden = false, toast = '';
+
+  // Соперник сходил: звук, всплывающее сообщение и мигающая вкладка.
+  function announce() {
+    const myTurn = model.state.winner === null;
+    const what = model.lastEntry?.swap ? 'Соперник забрал первый ход себе' : describe(model.previous || model.state, model.lastEntry).replace(/^Прошлый ход \([^)]*\)/, 'Соперник сходил');
+    // при предложении обмена уже есть своё окно
+    toast = !myTurn || model.canSwap ? '' : `<b>Ваш ход!</b> ${what}.`;
+    beep();
+    blink(myTurn ? 'Ваш ход' : 'Партия окончена');
+  }
 
   function hint(state, view) {
     if (flashText) return flashText;
@@ -253,9 +268,16 @@ export function createGameView({ onSubmit, onSwap, onSave, onNewGame, onLeave })
           marks.set(key, pending.has(i) ? 'must' : 'may');
           if (mode === 'chip') hits.set(key, COLORS[view.player]);
         });
+        // прошлое своей чётности: фишку туда нельзя, а квантовый диск можно
+        for (const { line, t } of turn.discTargets()) {
+          const key = line + ':' + t;
+          if (!marks.has(key)) marks.set(key, 'past');
+        }
       }
     }
     const fresh = freshPieces(turn && turn.actions.length ? model.state : model.previous, view);
+    // пока вы не начали ходить, доски, изменённые соперником, подсвечены
+    const changed = new Set(turn && !turn.actions.length ? [...fresh].map(k => k.split(':', 2).join(':')) : []);
     // наблюдение: в своём ещё не отправленном ходе или в прошлом ходе
     let obs = null, obsBase = null;
     const mine = turn?.actions.find(a => a.type === 'observe');
@@ -274,7 +296,7 @@ export function createGameView({ onSubmit, onSwap, onSave, onNewGame, onLeave })
     }
     $('last-move').textContent = describe(model.previous || model.state, model.lastEntry);
     renderInfo = renderWorld(peek ? obsBase : view, peek ? { fours: showFours } : {
-      obs,
+      obs, changed,
       marks, hits, fresh, ghost: first, fours: showFours,
       observe: turn && mode === 'observe' ? model.myColor : null,
     });
@@ -308,6 +330,14 @@ export function createGameView({ onSubmit, onSwap, onSave, onNewGame, onLeave })
     if (peek) for (const id of ['mode-chip', 'mode-pair', 'mode-observe', 'btn-submit']) $(id).disabled = true;
     $('btn-fours').classList.toggle('selected', showFours);
     $('hint').textContent = hint(state, view);
+    // крупная кнопка, чтобы не забывать подтверждать ход
+    const ready = canAct && turn.actions.length > 0 && !first && mode === 'chip' && !peek && model.connected && turn.canSubmit();
+    $('btn-ready').hidden = !ready;
+    if (!canAct && model.state.winner !== null) toast = '';
+    $('toast').innerHTML = toast;
+    $('toast').hidden = !toast;
+    $('btn-sound').textContent = isMuted() ? 'звук: выкл' : 'звук: вкл';
+    $('legend').hidden = !canAct;
     banner(state);
   }
 
@@ -342,6 +372,8 @@ export function createGameView({ onSubmit, onSwap, onSave, onNewGame, onLeave })
 
   return {
     update(next) {
+      // ход соперника: ходов стало больше, а до этого очередь была не наша
+      const news = model && next.moves > model.moves && model.state.player !== model.myColor;
       $('btn-fours').title = words('Показывать засчитанные четвёрки', next.state.rules);
       const newState = !model || model.state !== next.state || model.myColor !== next.myColor;
       const newGame = !model || next.state.turns === 0 && model.state !== next.state;
@@ -352,11 +384,13 @@ export function createGameView({ onSubmit, onSwap, onSave, onNewGame, onLeave })
         first = null;
         bannerHidden = false;
         turn = model.state.winner === null && model.state.player === model.myColor ? new Turn(model.state) : null;
+        if (!turn) { toast = ''; stopBlink(); }
       }
+      if (news && (turn || model.state.winner !== null)) announce();
       if (newGame) { pan.k = 1; needCenter = true; }
       render();
       if (newState) { center(needCenter); needCenter = false; }
     },
-    reset() { model = null; turn = null; needCenter = true; },
+    reset() { model = null; toast = ''; turn = null; needCenter = true; },
   };
 }
